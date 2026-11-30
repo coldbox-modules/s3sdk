@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-11-30
+
 ### Fixed
 
 - [BOX-184](https://ortussolutions.atlassian.net/browse/BOX-184): `AmazonS3.getAuthenticatedURL()` now honours the configured `urlStyle` for presigned URLs.
@@ -272,5 +274,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Original Spec as a ColdBox Plugin
 
-[unreleased]: https://github.com/coldbox-modules/s3sdk/compare/v6.0.0...HEAD
+[unreleased]: https://github.com/coldbox-modules/s3sdk/compare/v6.1.0...HEAD
+[6.1.0]: https://github.com/coldbox-modules/s3sdk/compare/v6.0.0...v6.1.0
 [6.0.0]: https://github.com/coldbox-modules/s3sdk/compare/b6db7e57c66250d3e51d035fa313190d6190219b...v6.0.0
