@@ -526,6 +526,64 @@ component extends="coldbox.system.testing.BaseTestCase" {
 					expect( local.httpResponse.fileContent ).toBe( "Hello, world!" );
 				} );
 
+				it( "builds presigned GET urls in path style (BOX-184)", function(){
+					s3.putObject( testBucket, "example.txt", "Hello, world!" );
+					var presignedURL = s3.getAuthenticatedURL( bucketName = testBucket, uri = "example.txt" );
+
+					// The bucket belongs in the path, never in the host, for urlStyle = "path"
+					expect( presignedURL ).toStartWith(
+						( s3.getSSL() ? "https://" : "http://" ) & s3.getURLEndpointHostname() & "/#testBucket#/example.txt?"
+					);
+					expect( presignedURL ).notToInclude(
+						"#testBucket#.#s3.getURLEndpointHostname()#",
+						"Presigned URLs must not use virtual-host style when urlStyle is path"
+					);
+
+					cfhttp( url = "#presignedURL#", result = "local.httpResponse" );
+					expect( local.httpResponse.Responseheader.status_code ?: 0 ).toBe(
+						"200",
+						local.httpResponse.fileContent
+					);
+				} );
+
+				it( "builds presigned PUT urls in path style (BOX-184)", function(){
+					var presignedURL = s3.getAuthenticatedURL(
+						bucketName  = testBucket,
+						uri         = "presigned-put-path-style.txt",
+						method      = "PUT",
+						contentType = "text/plain"
+					);
+
+					expect( presignedURL ).toStartWith(
+						( s3.getSSL() ? "https://" : "http://" ) & s3.getURLEndpointHostname() & "/#testBucket#/presigned-put-path-style.txt?"
+					);
+					expect( presignedURL ).notToInclude( "#testBucket#.#s3.getURLEndpointHostname()#" );
+
+					// content-type is signed into X-Amz-SignedHeaders, so the request MUST send
+					// the same value or AWS rejects it with SignatureDoesNotMatch.
+					cfhttp(
+						url    = "#presignedURL#",
+						result = "local.httpResponse",
+						method = "PUT"
+					) {
+						cfhttpparam( type = "body", value = "Pre-Signed Put!" );
+						cfhttpparam(
+							type  = "header",
+							name  = "content-type",
+							value = "text/plain"
+						);
+					};
+
+					expect( local.httpResponse.Responseheader.status_code ?: 0 ).toBe(
+						"200",
+						local.httpResponse.fileContent
+					);
+
+					var stored = s3.getObject( testBucket, "presigned-put-path-style.txt" );
+					expect( stored.error ).toBeFalse();
+					expect( toString( stored.response ) ).toBe( "Pre-Signed Put!" );
+				} );
+
 				it( "can expire", function(){
 					s3.putObject( testBucket, "example.txt", "Hello, world!" );
 					var presignedURL = s3.getAuthenticatedURL(
@@ -719,6 +777,125 @@ component extends="coldbox.system.testing.BaseTestCase" {
 						uri             = "example.txt",
 						responseHeaders = { "fake" : "" }
 					) ).toThrow();
+				} );
+
+				// BOX-184: presigned URLs must honour the configured urlStyle for both the
+				// host and the signed request URI.
+				describe( "urlStyle handling (BOX-184)", function(){
+					beforeEach( function(){
+						variables.unitBucketName = "box-184-bucket";
+						variables.unitUri        = "path/to/file.txt";
+
+						variables.testObj = new s3sdk.models.AmazonS3(
+							accessKey         = "BOX184ACCESSKEY",
+							secretKey         = "BOX184SECRETKEY",
+							awsDomain         = "storage.example.com",
+							awsRegion         = "",
+							ssl               = true,
+							defaultBucketName = variables.unitBucketName,
+							urlStyle          = "path"
+						);
+					} );
+
+					it( "Build a path-style URL when the urlStyle is path (the default)", function(){
+						testObj.setUrlStyle( "path" );
+
+						var signedURL = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
+
+						// Host must NOT be bucket-prefixed in path style
+						expect( signedURL ).toStartWith( "https://storage.example.com/" );
+						// Bucket belongs in the path
+						expect( signedURL ).toInclude( "/#unitBucketName#/#unitUri#?" );
+						// Still signed and presigned
+						expect( signedURL ).toInclude( "X-Amz-Signature=" );
+						expect( signedURL ).toInclude( "X-Amz-Credential=" );
+						expect( signedURL ).toInclude( "X-Amz-SignedHeaders=" );
+					} );
+
+					it( "Sign the same bucket-prefixed key that it emits in path style", function(){
+						testObj.setUrlStyle( "path" );
+
+						var signedURL = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
+						var keyName   = testObj.buildKeyName( unitUri, unitBucketName );
+
+						expect( keyName ).toBe( "#unitBucketName#/#unitUri#" );
+						expect( signedURL ).toInclude( "/#keyName#?" );
+					} );
+
+					it( "Build a virtual-host-style URL when the urlStyle is virtual", function(){
+						testObj.setUrlStyle( "virtual" );
+
+						var signedURL = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
+
+						// Host must be bucket-prefixed, bucket must NOT appear in the path
+						expect( signedURL ).toStartWith( "https://#unitBucketName#.storage.example.com/" );
+						expect( signedURL ).toInclude( "/#unitUri#?" );
+						expect( signedURL ).notToInclude( "/#unitBucketName#/" );
+					} );
+
+					it( "Not double-prefix the host in virtual style when the endpoint already has the bucket", function(){
+						// getObject() calls buildUrlEndpoint( bucketName ), which mutates the shared
+						// endpoint on amazonaws.com virtual-style instances, so the bucket is already
+						// part of the hostname by the time a presigned URL is requested.
+						testObj.setAWSDomain( "amazonaws.com" );
+						testObj.setAWSRegion( "us-east-1" );
+						testObj.setUrlStyle( "virtual" );
+						testObj.buildUrlEndpoint( unitBucketName );
+
+						expect( testObj.getURLEndpointHostname() ).toBe(
+							"#unitBucketName#.s3.us-east-1.amazonaws.com"
+						);
+
+						var signedURL = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
+
+						expect( signedURL ).toStartWith( "https://#unitBucketName#.s3.us-east-1.amazonaws.com/" );
+						expect( signedURL ).notToInclude( "#unitBucketName#.#unitBucketName#." );
+					} );
+
+					it( "Use http when ssl is disabled", function(){
+						testObj.setUrlStyle( "path" );
+						testObj.setSSL( false );
+
+						var signedURL = testObj.getAuthenticatedURL(
+							bucketName = unitBucketName,
+							uri        = unitUri,
+							useSSL     = false
+						);
+
+						expect( signedURL ).toStartWith( "http://storage.example.com/" );
+						expect( signedURL ).notToInclude( "https://" );
+					} );
+
+					it( "Support presigned PUT urls in path style", function(){
+						testObj.setUrlStyle( "path" );
+
+						var signedURL = testObj.getAuthenticatedURL(
+							bucketName  = unitBucketName,
+							uri         = unitUri,
+							method      = "PUT",
+							contentType = "text/plain"
+						);
+
+						expect( signedURL ).toStartWith( "https://storage.example.com/" );
+						expect( signedURL ).toInclude( "/#unitBucketName#/#unitUri#?" );
+						expect( signedURL ).toInclude( "X-Amz-Signature=" );
+					} );
+
+					it( "Fall back to the default bucket name when one is not submitted", function(){
+						testObj.setUrlStyle( "path" );
+
+						var signedURL = testObj.getAuthenticatedURL( uri = unitUri );
+
+						expect( signedURL ).toInclude( "/#unitBucketName#/#unitUri#?" );
+					} );
+
+					it( "Throw when no bucket name is available", function(){
+						testObj.setDefaultBucketName( "" );
+
+						expect( function(){
+							testObj.getAuthenticatedURL( bucketName = "", uri = unitUri );
+						} ).toThrow( type = "Application" );
+					} );
 				} );
 			} );
 		} );
