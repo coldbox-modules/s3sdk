@@ -800,37 +800,37 @@ component extends="coldbox.system.testing.BaseTestCase" {
 					it( "Build a path-style URL when the urlStyle is path (the default)", function(){
 						testObj.setUrlStyle( "path" );
 
-						var url = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
+						var signedURL = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
 
 						// Host must NOT be bucket-prefixed in path style
-						expect( url ).toStartWith( "https://storage.example.com/" );
+						expect( signedURL ).toStartWith( "https://storage.example.com/" );
 						// Bucket belongs in the path
-						expect( url ).toInclude( "/#unitBucketName#/#unitUri#?" );
+						expect( signedURL ).toInclude( "/#unitBucketName#/#unitUri#?" );
 						// Still signed and presigned
-						expect( url ).toInclude( "X-Amz-Signature=" );
-						expect( url ).toInclude( "X-Amz-Credential=" );
-						expect( url ).toInclude( "X-Amz-SignedHeaders=" );
+						expect( signedURL ).toInclude( "X-Amz-Signature=" );
+						expect( signedURL ).toInclude( "X-Amz-Credential=" );
+						expect( signedURL ).toInclude( "X-Amz-SignedHeaders=" );
 					} );
 
 					it( "Sign the same bucket-prefixed key that it emits in path style", function(){
 						testObj.setUrlStyle( "path" );
 
-						var url     = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
-						var keyName = testObj.buildKeyName( unitUri, unitBucketName );
+						var signedURL = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
+						var keyName   = testObj.buildKeyName( unitUri, unitBucketName );
 
 						expect( keyName ).toBe( "#unitBucketName#/#unitUri#" );
-						expect( url ).toInclude( "/#keyName#?" );
+						expect( signedURL ).toInclude( "/#keyName#?" );
 					} );
 
 					it( "Build a virtual-host-style URL when the urlStyle is virtual", function(){
 						testObj.setUrlStyle( "virtual" );
 
-						var url = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
+						var signedURL = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
 
 						// Host must be bucket-prefixed, bucket must NOT appear in the path
-						expect( url ).toStartWith( "https://#unitBucketName#.storage.example.com/" );
-						expect( url ).toInclude( "/#unitUri#?" );
-						expect( url ).notToInclude( "/#unitBucketName#/" );
+						expect( signedURL ).toStartWith( "https://#unitBucketName#.storage.example.com/" );
+						expect( signedURL ).toInclude( "/#unitUri#?" );
+						expect( signedURL ).notToInclude( "/#unitBucketName#/" );
 					} );
 
 					it( "Not double-prefix the host in virtual style when the endpoint already has the bucket", function(){
@@ -846,47 +846,47 @@ component extends="coldbox.system.testing.BaseTestCase" {
 							"#unitBucketName#.s3.us-east-1.amazonaws.com"
 						);
 
-						var url = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
+						var signedURL = testObj.getAuthenticatedURL( bucketName = unitBucketName, uri = unitUri );
 
-						expect( url ).toStartWith( "https://#unitBucketName#.s3.us-east-1.amazonaws.com/" );
-						expect( url ).notToInclude( "#unitBucketName#.#unitBucketName#." );
+						expect( signedURL ).toStartWith( "https://#unitBucketName#.s3.us-east-1.amazonaws.com/" );
+						expect( signedURL ).notToInclude( "#unitBucketName#.#unitBucketName#." );
 					} );
 
 					it( "Use http when ssl is disabled", function(){
 						testObj.setUrlStyle( "path" );
 						testObj.setSSL( false );
 
-						var url = testObj.getAuthenticatedURL(
+						var signedURL = testObj.getAuthenticatedURL(
 							bucketName = unitBucketName,
 							uri        = unitUri,
 							useSSL     = false
 						);
 
-						expect( url ).toStartWith( "http://storage.example.com/" );
-						expect( url ).notToInclude( "https://" );
+						expect( signedURL ).toStartWith( "http://storage.example.com/" );
+						expect( signedURL ).notToInclude( "https://" );
 					} );
 
 					it( "Support presigned PUT urls in path style", function(){
 						testObj.setUrlStyle( "path" );
 
-						var url = testObj.getAuthenticatedURL(
+						var signedURL = testObj.getAuthenticatedURL(
 							bucketName  = unitBucketName,
 							uri         = unitUri,
 							method      = "PUT",
 							contentType = "text/plain"
 						);
 
-						expect( url ).toStartWith( "https://storage.example.com/" );
-						expect( url ).toInclude( "/#unitBucketName#/#unitUri#?" );
-						expect( url ).toInclude( "X-Amz-Signature=" );
+						expect( signedURL ).toStartWith( "https://storage.example.com/" );
+						expect( signedURL ).toInclude( "/#unitBucketName#/#unitUri#?" );
+						expect( signedURL ).toInclude( "X-Amz-Signature=" );
 					} );
 
 					it( "Fall back to the default bucket name when one is not submitted", function(){
 						testObj.setUrlStyle( "path" );
 
-						var url = testObj.getAuthenticatedURL( uri = unitUri );
+						var signedURL = testObj.getAuthenticatedURL( uri = unitUri );
 
-						expect( url ).toInclude( "/#unitBucketName#/#unitUri#?" );
+						expect( signedURL ).toInclude( "/#unitBucketName#/#unitUri#?" );
 					} );
 
 					it( "Throw when no bucket name is available", function(){
