@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- [BOX-184](https://ortussolutions.atlassian.net/browse/BOX-184): `AmazonS3.getAuthenticatedURL()` now honours the configured `urlStyle` for presigned URLs.
+
 ## [6.0.0] - 2026-09-15
 
 ### Added

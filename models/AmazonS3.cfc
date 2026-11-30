@@ -1228,7 +1228,19 @@ component accessors="true" singleton {
 			applyACLHeaders( headers, arguments.acl );
 		}
 
-		var hostname = "#bucketName#.#variables.URLEndpointHostname#";
+		// Presigned URLs must honour the configured urlStyle, for both the host and the
+		// request URI that gets signed (see BOX-184). In `path` style the bucket belongs to
+		// the path, so the host must NOT be bucket-prefixed. In `virtual` style it must be,
+		// unless the endpoint was already built with the bucket (e.g. by getObject()).
+		var keyName  = buildKeyName( arguments.uri, arguments.bucketName );
+		var hostname = variables.URLEndpointHostname;
+
+		if ( variables.urlStyle != "path" ) {
+			var bucketPrefix = "#arguments.bucketName#.";
+			if ( left( hostname, len( bucketPrefix ) ) != bucketPrefix ) {
+				hostname = bucketPrefix & hostname;
+			}
+		}
 
 		var requestParams        = { "X-Amz-Expires" : round( arguments.minutesValid * 60 ) };
 		var validResponseHeaders = [
@@ -1256,7 +1268,7 @@ component accessors="true" singleton {
 		var sigData = variables.signatureUtil.generateSignatureData(
 			requestMethod      = arguments.method,
 			hostName           = hostname,
-			requestURI         = arguments.uri,
+			requestURI         = keyName,
 			requestBody        = "",
 			requestHeaders     = headers,
 			requestParams      = requestParams,
@@ -1268,7 +1280,7 @@ component accessors="true" singleton {
 		);
 
 		var HTTPPrefix = arguments.useSSL ? "https://" : "http://";
-		return "#HTTPPrefix##hostname##variables.signatureUtil.buildCanonicalURI( arguments.uri )#?#sigData.canonicalQueryString#&X-Amz-Signature=#sigData.signature#";
+		return "#HTTPPrefix##hostname##variables.signatureUtil.buildCanonicalURI( keyName )#?#sigData.canonicalQueryString#&X-Amz-Signature=#sigData.signature#";
 	}
 
 	struct function createMultiPartUpload(
