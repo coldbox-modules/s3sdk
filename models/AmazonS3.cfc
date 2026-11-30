@@ -1729,13 +1729,15 @@ component accessors="true" singleton {
 		results.responseHeader = HTTPResults.responseHeader;
 
 		results.message = HTTPResults.errorDetail;
-		// Ignore redirects and 404s when getting a HEAD request (exists check)
-		if (
-			len( HTTPResults.errorDetail ) && HTTPResults.errorDetail neq "302 Found" && !(
-				arguments.method == "HEAD" && HTTPResults.errorDetail eq "404 Not Found"
-			)
-		) {
-			results.error = true;
+
+		// Determine the error state from the HTTP status code instead of the engine-supplied
+		// errorDetail. Some engines leave errorDetail empty on failed requests, which previously
+		// made a 404 look like a success and let callers silently fall through with empty
+		// responses (see BOX-193). HEAD 404s are still whitelisted, since objectExists() uses
+		// them as a "not found" signal rather than an error.
+		var statusCode = val( HTTPResults.responseHeader.status_code ?: 0 );
+		if ( statusCode < 200 || statusCode >= 400 ) {
+			results.error = !( arguments.method == "HEAD" && statusCode == 404 );
 		}
 
 		// Check XML Parsing?
@@ -1746,9 +1748,8 @@ component accessors="true" singleton {
 			isXML( HTTPResults.fileContent )
 		) {
 			results.response = xmlParse( HTTPResults.fileContent );
-			// Check for Errors
-			if ( NOT listFindNoCase( "200,404,204,302", HTTPResults.responseHeader.status_code ) ) {
-				results.error   = true;
+			// Surface the S3 error message when the request failed
+			if ( results.error && structKeyExists( results.response, "error" ) ) {
 				results.message = arrayToList(
 					arrayMap( results.response.error.XmlChildren, function( node ){
 						return "#node.XmlName#: #node.XmlText#";

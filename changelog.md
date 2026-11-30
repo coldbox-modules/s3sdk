@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - [BOX-184](https://ortussolutions.atlassian.net/browse/BOX-184): `AmazonS3.getAuthenticatedURL()` now honours the configured `urlStyle` for presigned URLs.
+- [BOX-193](https://ortussolutions.atlassian.net/browse/BOX-193): `s3Request()` now determines request failures from the HTTP status code (non-2xx/3xx) instead of the engine-supplied `errorDetail`. Engines that leave `errorDetail` empty on failed requests previously reported 404s as successes, so callers silently proceeded with empty responses. `HEAD` 404s remain non-errors so `objectExists()` continues to work.
 
 ## [6.0.0] - 2026-09-15
 

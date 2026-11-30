@@ -559,18 +559,29 @@ component extends="coldbox.system.testing.BaseTestCase" {
 					);
 					expect( presignedURL ).notToInclude( "#testBucket#.#s3.getURLEndpointHostname()#" );
 
+					// content-type is signed into X-Amz-SignedHeaders, so the request MUST send
+					// the same value or AWS rejects it with SignatureDoesNotMatch.
 					cfhttp(
 						url    = "#presignedURL#",
 						result = "local.httpResponse",
 						method = "PUT"
 					) {
 						cfhttpparam( type = "body", value = "Pre-Signed Put!" );
+						cfhttpparam(
+							type  = "header",
+							name  = "content-type",
+							value = "text/plain"
+						);
 					};
 
 					expect( local.httpResponse.Responseheader.status_code ?: 0 ).toBe(
 						"200",
 						local.httpResponse.fileContent
 					);
+
+					var stored = s3.getObject( testBucket, "presigned-put-path-style.txt" );
+					expect( stored.error ).toBeFalse();
+					expect( toString( stored.response ) ).toBe( "Pre-Signed Put!" );
 				} );
 
 				it( "can expire", function(){
